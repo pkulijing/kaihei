@@ -89,9 +89,7 @@ function App() {
   return (
     <main className="shell">
       <header className="top">
-        <div className="brand-mark" aria-hidden="true">
-          <span />
-        </div>
+        <div className="brand-mark" aria-hidden="true" />
         <h1>开黑</h1>
         <span className="network">
           <i /> 同一局域网

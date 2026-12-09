@@ -1,14 +1,55 @@
 :root {
-  color-scheme: dark;
-  font-family: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  background: #131711;
-  color: #eef3e4;
+  color-scheme: light dark;
+  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--page);
+  color: var(--text);
   font-synthesis: none;
-  --panel: #1b2119;
-  --surface: #242c20;
-  --line: #364131;
-  --muted: #aab6a1;
-  --accent: #c3ec8e;
+  --page: #f4f4f6;
+  --panel: #fff;
+  --surface: #f1f1f3;
+  --line: #dedee3;
+  --text: #17171b;
+  --muted: #606067;
+  --accent: #1c1c20;
+  --accent-text: #fff;
+  --own: #232327;
+  --own-text: #fff;
+  --error: #9e2633;
+  --shadow: 0 12px 40px #1919230a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101012;
+    --panel: #18181b;
+    --surface: #242428;
+    --line: #36363d;
+    --text: #f2f2f4;
+    --muted: #afafb8;
+    --accent: #efeff1;
+    --accent-text: #18181b;
+    --own: #e7e7eb;
+    --own-text: #18181b;
+    --error: #ffabb1;
+    --shadow: 0 12px 40px #0005;
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --page: light-dark(#f4f4f6, #101012);
+    --panel: light-dark(#fff, #18181b);
+    --surface: light-dark(#f1f1f3, #242428);
+    --line: light-dark(#dedee3, #36363d);
+    --text: light-dark(#17171b, #f2f2f4);
+    --muted: light-dark(#606067, #afafb8);
+    --accent: light-dark(#1c1c20, #efeff1);
+    --accent-text: light-dark(#fff, #18181b);
+    --own: light-dark(#232327, #e7e7eb);
+    --own-text: light-dark(#fff, #18181b);
+    --error: light-dark(#9e2633, #ffabb1);
+    --shadow: 0 12px 40px light-dark(#1919230a, #0005);
+  }
 }
 
 * {
@@ -34,7 +75,7 @@ a {
 }
 button {
   background: var(--accent);
-  color: #172311;
+  color: var(--accent-text);
   font-weight: 700;
   border: 1px solid transparent;
   border-radius: 10px;
@@ -54,7 +95,7 @@ a:focus-visible {
 input,
 textarea {
   color: inherit;
-  background: #10160f;
+  background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
@@ -67,7 +108,7 @@ textarea:focus {
 }
 input::placeholder,
 textarea::placeholder {
-  color: #8d9b85;
+  color: var(--muted);
 }
 
 .shell {
@@ -90,32 +131,38 @@ textarea::placeholder {
   margin-bottom: 22px;
 }
 .top h1 {
-  font-size: 20px;
+  font-size: 22px;
   margin: 0;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.025em;
+  font-weight: 750;
 }
 .brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   background: var(--accent);
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
+  border-radius: 12px;
+  color: var(--accent-text);
+  position: relative;
 }
-.brand-mark span {
-  border: 2px solid #243318;
-  border-radius: 50%;
-  width: 17px;
-  height: 17px;
-}
-.brand-mark span::after {
+.brand-mark::before,
+.brand-mark::after {
   content: "";
-  display: block;
-  width: 5px;
-  height: 5px;
-  margin: 4px auto;
-  border-radius: 50%;
-  background: #243318;
+  position: absolute;
+  width: 14px;
+  height: 9px;
+  border-radius: 4px 4px 4px 1px;
+}
+.brand-mark::before {
+  top: 10px;
+  left: 9px;
+  border: 1.5px solid currentColor;
+}
+.brand-mark::after {
+  top: 17px;
+  left: 15px;
+  background: currentColor;
+  box-shadow: 0 0 0 1.5px var(--accent);
+  border-radius: 4px 4px 1px 4px;
 }
 .network {
   margin-left: auto;
@@ -137,7 +184,8 @@ textarea::placeholder {
   border-radius: 20px;
   border: 1px solid var(--line);
   padding: 24px;
-  background: radial-gradient(ellipse at 50% 0, #2c3926, transparent 63%), var(--panel);
+  background: var(--panel);
+  box-shadow: var(--shadow);
 }
 .join-panel {
   display: grid;
@@ -145,7 +193,7 @@ textarea::placeholder {
   padding: 32px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: #181f16;
+  background: var(--panel);
 }
 .join-panel h2 {
   margin: 0 0 26px;
@@ -163,6 +211,7 @@ textarea::placeholder {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 16px;
+  box-shadow: var(--shadow);
 }
 .room-header {
   display: flex;
@@ -198,9 +247,9 @@ textarea::placeholder {
   min-width: 100px;
 }
 .quiet {
-  background: #242e20;
+  background: var(--panel);
   border-color: var(--line);
-  color: #e0eccf;
+  color: var(--text);
   font-size: 14px;
 }
 .timeline {
@@ -252,8 +301,9 @@ textarea::placeholder {
 }
 .mine .bubble,
 .mine .file {
-  background: #2c3c23;
-  border-color: #425637;
+  background: var(--own);
+  color: var(--own-text);
+  border-color: transparent;
 }
 .file a {
   display: flex;
@@ -280,6 +330,10 @@ textarea::placeholder {
   margin-top: 3px;
   font-weight: 400;
 }
+.mine .file a,
+.mine .file small {
+  color: inherit;
+}
 .preview {
   display: block;
   max-width: 100%;
@@ -303,7 +357,7 @@ textarea::placeholder {
   min-height: 44px;
 }
 .error {
-  color: #ffb9a5;
+  color: var(--error);
   font-size: 14px;
   margin: 0 0 10px;
   overflow-wrap: anywhere;
@@ -346,5 +400,5 @@ progress {
 }
 
 button:not(:disabled):hover {
-  filter: brightness(1.09);
+  filter: contrast(0.88);
 }

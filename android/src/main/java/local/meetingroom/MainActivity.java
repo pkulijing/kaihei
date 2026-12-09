@@ -6,6 +6,7 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -29,6 +30,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
@@ -67,12 +69,6 @@ public final class MainActivity extends Activity {
     private static final int PICK_FILES = 100;
     private static final int SAVE_FILE = 101;
     private static final int SCAN_ROOM = 102;
-    private static final int BACKGROUND = 0xff131711;
-    private static final int PANEL = 0xff242c20;
-    private static final int TEXT = 0xffeef3e4;
-    private static final int MUTED = 0xffaab6a1;
-    private static final int ACCENT = 0xffc3ec8e;
-
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService roomWorker = Executors.newSingleThreadExecutor();
     private HostedRoom hostedRoom;
@@ -90,11 +86,20 @@ public final class MainActivity extends Activity {
     private LinearLayout home;
     private TextView homeStatus;
     private Button createButton;
+    private EditText roomNumber;
+    private String shortRoomUrl;
+    private boolean nightMode;
+    private int background;
+    private int panelColor;
+    private int textColor;
+    private int mutedColor;
+    private int accentColor;
 
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        updatePalette(getResources().getConfiguration());
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         nsd = getSystemService(NsdManager.class);
         wifi = getApplicationContext().getSystemService(WifiManager.class);
@@ -118,20 +123,21 @@ public final class MainActivity extends Activity {
         scrolling.addView(home);
         showContent(scrolling);
 
-        add(home, label("开黑", 32, TEXT, true), 6);
-        add(home, label("同一局域网内互发消息、图片和文件。", 15, MUTED, false), 28);
+        add(home, label("开黑", 32, textColor, true), 6);
+        add(home, label("同一局域网内互发消息、图片和文件。", 15, mutedColor, false), 28);
 
         LinearLayout panel = column();
         panel.setPadding(dp(16), dp(18), dp(16), dp(12));
-        panel.setBackground(box(PANEL, 18));
+        panel.setBackground(box(panelColor, 18));
         createButton = button("创建房间", true, () -> startHosting(cacheDirectory()));
         add(panel, createButton, 6);
-        TextView description = label("开房后会显示电脑可直接输入的网址。", 13, MUTED, false);
+        TextView description = label("开房后会显示电脑可直接输入的网址。", 13, mutedColor, false);
         add(panel, description, 0);
         add(home, panel, 25);
 
-        add(home, label("加入房间", 21, TEXT, true), 10);
+        add(home, label("加入房间", 21, textColor, true), 10);
         EditText number = input("4 位房间号");
+        roomNumber = number;
         number.setInputType(InputType.TYPE_CLASS_NUMBER);
         number.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
         add(home, number, 8);
@@ -150,7 +156,7 @@ public final class MainActivity extends Activity {
             startActivityForResult(new Intent(this, ScanActivity.class), SCAN_ROOM);
         }), 6);
         add(home, button("输入房间网址", false, this::promptForAddress), 8);
-        homeStatus = label("", 14, MUTED, false);
+        homeStatus = label("", 14, mutedColor, false);
         homeStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(home, homeStatus, 0);
     }
@@ -289,6 +295,7 @@ public final class MainActivity extends Activity {
     }
 
     private void displayRoom(String base, String name, String shortUrl) {
+        shortRoomUrl = shortUrl;
         LinearLayout layout = column();
         if (hostedRoom != null) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -303,8 +310,13 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        web.setBackgroundColor(BACKGROUND);
+        web.setBackgroundColor(background);
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (view == web) syncWebTheme();
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return !sameOrigin(base, request.getUrl());
@@ -340,21 +352,21 @@ public final class MainActivity extends Activity {
     private void showHostDetails(LinearLayout layout, String base, String shortUrl) {
         LinearLayout info = column();
         info.setPadding(dp(16), dp(10), dp(16), dp(7));
-        info.setBackgroundColor(PANEL);
-        add(info, label("在电脑浏览器的地址栏输入", 13, MUTED, false), 5);
-        TextView address = label(shortUrl == null ? base : shortUrl, 17, ACCENT, true);
+        info.setBackgroundColor(panelColor);
+        add(info, label("在电脑浏览器的地址栏输入", 13, mutedColor, false), 5);
+        TextView address = label(shortUrl == null ? base : shortUrl, 17, accentColor, true);
         address.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         address.setTextIsSelectable(true);
         add(info, address, 4);
         if (shortUrl != null) {
-            TextView roomNumber = label("房间号  " + hostedRoom.number, 16, TEXT, true);
+            TextView roomNumber = label("房间号  " + hostedRoom.number, 16, textColor, true);
             roomNumber.setTextIsSelectable(true);
             add(info, roomNumber, 4);
-            TextView fallback = label("IP 备用地址  " + base, 12, MUTED, false);
+            TextView fallback = label("IP 备用地址  " + base, 12, mutedColor, false);
             fallback.setTextIsSelectable(true);
             add(info, fallback, 2);
         } else {
-            add(info, label("短网址不可用，请使用上面的 IP 地址。", 12, MUTED, false), 2);
+            add(info, label("短网址不可用，请使用上面的 IP 地址。", 12, mutedColor, false), 2);
         }
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.END);
@@ -365,7 +377,7 @@ public final class MainActivity extends Activity {
         actions.addView(button("显示二维码", false, () -> showQr(base)));
         actions.addView(button("关闭房间", false, this::confirmClose));
         info.addView(actions);
-        layout.addView(info);
+        layout.addView(info, 0);
     }
 
     private void showQr(String base) {
@@ -383,7 +395,7 @@ public final class MainActivity extends Activity {
             content.setGravity(Gravity.CENTER);
             content.setPadding(dp(12), dp(16), dp(12), dp(10));
             content.addView(image, new LinearLayout.LayoutParams(size, size));
-            TextView instruction = label("用安卓 App「扫码加入」，或用手机相机打开。", 13, MUTED, false);
+            TextView instruction = label("用安卓 App「扫码加入」，或用手机相机打开。", 13, mutedColor, false);
             instruction.setGravity(Gravity.CENTER);
             add(content, instruction, 0);
             new AlertDialog.Builder(this).setTitle("扫码加入房间").setView(content)
@@ -592,6 +604,7 @@ public final class MainActivity extends Activity {
     }
 
     private void showContent(View root) {
+        root.setBackgroundColor(background);
         if (Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 Insets area = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
@@ -622,12 +635,12 @@ public final class MainActivity extends Activity {
     private EditText input(String hint) {
         EditText view = new EditText(this);
         view.setSingleLine();
-        view.setTextColor(TEXT);
-        view.setHintTextColor(MUTED);
+        view.setTextColor(textColor);
+        view.setHintTextColor(mutedColor);
         view.setTextSize(16);
         view.setHint(hint);
         view.setPadding(dp(12), dp(12), dp(12), dp(12));
-        view.setBackground(box(PANEL, 10));
+        view.setBackground(box(panelColor, 10));
         return view;
     }
 
@@ -635,8 +648,8 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(title);
         button.setAllCaps(false);
-        button.setTextColor(primary ? Color.rgb(23, 35, 17) : TEXT);
-        button.setBackgroundTintList(ColorStateList.valueOf(primary ? ACCENT : PANEL));
+        button.setTextColor(primary ? (nightMode ? Color.BLACK : Color.WHITE) : textColor);
+        button.setBackgroundTintList(ColorStateList.valueOf(primary ? accentColor : panelColor));
         button.setOnClickListener(v -> onClick.run());
         return button;
     }
@@ -650,6 +663,62 @@ public final class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        boolean previous = nightMode;
+        updatePalette(config);
+        if (previous == nightMode) return;
+        if (web == null) {
+            String number = roomNumber.getText().toString();
+            CharSequence status = homeStatus.getText();
+            showHome();
+            roomNumber.setText(number);
+            homeStatus.setText(status);
+            createButton.setEnabled(!booting);
+        } else if (web.getParent() instanceof LinearLayout) {
+            LinearLayout layout = (LinearLayout) web.getParent();
+            layout.setBackgroundColor(background);
+            if (hostedRoom != null) {
+                layout.removeViewAt(0);
+                showHostDetails(layout, hostedRoom.ipUrl(), shortRoomUrl);
+            } else {
+                View back = layout.getChildAt(0);
+                back.setBackgroundTintList(ColorStateList.valueOf(panelColor));
+                ((Button) back).setTextColor(textColor);
+            }
+            web.setBackgroundColor(background);
+            syncWebTheme();
+        }
+    }
+
+    private void updatePalette(Configuration config) {
+        nightMode = (config.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        background = nightMode ? 0xff101012 : 0xfff4f4f6;
+        panelColor = nightMode ? 0xff242428 : Color.WHITE;
+        textColor = nightMode ? 0xfff2f2f4 : 0xff17171b;
+        mutedColor = nightMode ? 0xffafafb8 : 0xff606067;
+        accentColor = nightMode ? 0xffefeff1 : 0xff1c1c20;
+        getWindow().setStatusBarColor(background);
+        getWindow().setNavigationBarColor(background);
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            WindowInsetsController controller = decor.getWindowInsetsController();
+            if (controller != null) controller.setSystemBarsAppearance(nightMode ? 0 : mask, mask);
+        } else {
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int flags = decor.getSystemUiVisibility();
+            decor.setSystemUiVisibility(nightMode ? flags & ~mask : flags | mask);
+        }
+    }
+
+    private void syncWebTheme() {
+        web.evaluateJavascript("document.documentElement.style.colorScheme = '"
+                + (nightMode ? "dark" : "light") + "'", null);
     }
 
     private static final class Download {

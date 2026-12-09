@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.util.Locale;
 import javax.jmdns.JmDNS;
 import javax.jmdns.ServiceInfo;
+import javax.jmdns.impl.RoomJmDNS;
 
 final class HostedRoom implements AutoCloseable {
     static final String SERVICE_TYPE = "_meeting-room._tcp";
@@ -38,7 +39,7 @@ final class HostedRoom implements AutoCloseable {
         for (int attempt = 0; attempt < 3; attempt++) {
             String label = "room" + number;
             String serviceName = "Room-" + number;
-            dns = JmDNS.create(address, label);
+            dns = new RoomJmDNS(address, label);
             ServiceInfo service = ServiceInfo.create(SERVICE_TYPE + ".local.", serviceName,
                     RoomServer.PORT, "v=1");
             dns.registerService(service);

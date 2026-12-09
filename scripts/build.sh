@@ -48,12 +48,13 @@ if [[ ! -f "$platform" || ! -x "$tools/aapt2" ]]; then
   exit 2
 fi
 
-jmdns="$deps/jmdns.jar"
+jmdns_version=3.6.5
+jmdns="$deps/jmdns-$jmdns_version.jar"
 slf4j="$deps/slf4j-api.jar"
 logging="$deps/slf4j-nop.jar"
 zxing="$deps/zxing.jar"
-dependency org/jmdns/jmdns/3.6.3/jmdns-3.6.3.jar "$jmdns" \
-  6b6eb1623cb1d9e51467312ea62c567da005c2aa5a95347f566a11b8703c0ef1
+dependency "org/jmdns/jmdns/$jmdns_version/jmdns-$jmdns_version.jar" "$jmdns" \
+  d20cff6ee19a30c0f3ad7c0a0fe74652f0d0d7293e987d726989cdef66ae08af
 dependency org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar "$slf4j" \
   7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832
 dependency org/slf4j/slf4j-nop/2.0.17/slf4j-nop-2.0.17.jar "$logging" \
@@ -74,7 +75,7 @@ unzip -p "$slf4j" META-INF/LICENSE.txt > "$out/assets/licenses/slf4j.txt"
 cp android/licenses/apache-2.0.txt "$out/assets/licenses/apache-2.0-jmdns-zxing.txt"
 
 javac -encoding UTF-8 --release 8 -cp "$platform:$nano:$jmdns:$slf4j:$zxing" \
-  -d "$out/classes" android/src/main/java/local/meetingroom/*.java
+  -sourcepath android/src/main/java -d "$out/classes" android/src/main/java/local/meetingroom/*.java
 jar --create --file "$out/app.jar" -C "$out/classes" .
 "$tools/d8" --lib "$platform" --min-api 26 --output "$out/dex" \
   "$out/app.jar" "$nano" "$jmdns" "$slf4j" "$logging" "$zxing"

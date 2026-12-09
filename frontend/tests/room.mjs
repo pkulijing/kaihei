@@ -23,6 +23,16 @@ try {
     assert.equal(response.status(), 200);
     await page.getByRole("log").waitFor({ timeout: 5000 });
   }
+  for (const [colorScheme, background] of [
+    ["light", "rgb(244, 244, 246)"],
+    ["dark", "rgb(16, 16, 18)"],
+  ]) {
+    await first.emulateMedia({ colorScheme });
+    await first.waitForFunction(
+      (expected) => getComputedStyle(document.documentElement).backgroundColor === expected,
+      background,
+    );
+  }
   await first.getByRole("button", { name: "改昵称" }).click();
   await first.getByLabel("昵称", { exact: true }).fill("Mac 访客");
   await first.getByRole("button", { name: "保存" }).click();
