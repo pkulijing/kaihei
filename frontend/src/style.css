@@ -164,8 +164,13 @@ textarea::placeholder {
   box-shadow: 0 0 0 1.5px var(--accent);
   border-radius: 4px 4px 1px 4px;
 }
-.network {
+.top-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.network {
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
@@ -176,6 +181,16 @@ textarea::placeholder {
   height: 7px;
   background: var(--accent);
   border-radius: 50%;
+}
+.release-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: 8px;
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  text-underline-offset: 3px;
 }
 .entry {
   flex: 1;

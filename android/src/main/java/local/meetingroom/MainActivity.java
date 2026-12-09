@@ -2,6 +2,7 @@ package local.meetingroom;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -66,6 +67,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+    private static final String RELEASES_URL = "https://github.com/pkulijing/kaihei/releases";
     private static final int PICK_FILES = 100;
     private static final int SAVE_FILE = 101;
     private static final int SCAN_ROOM = 102;
@@ -319,7 +321,16 @@ public final class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !sameOrigin(base, request.getUrl());
+                Uri url = request.getUrl();
+                if (sameOrigin(base, url)) return false;
+                if (request.isForMainFrame() && request.hasGesture() && RELEASES_URL.equals(url.toString())) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, url));
+                    } catch (ActivityNotFoundException unavailable) {
+                        Toast.makeText(MainActivity.this, "未找到可以打开下载页的浏览器", Toast.LENGTH_SHORT).show();
+                    }
+                }
+                return true;
             }
 
             @Override

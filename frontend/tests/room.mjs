@@ -23,6 +23,16 @@ try {
     assert.equal(response.status(), 200);
     await page.getByRole("log").waitFor({ timeout: 5000 });
   }
+  const releases = "https://github.com/pkulijing/kaihei/releases";
+  await first.context().route(releases, (route) => route.fulfill({ body: "GitHub Releases" }));
+  const downloadLink = first.getByRole("link", { name: "下载 APK" });
+  await downloadLink.waitFor({ timeout: 3000 });
+  const popup = first.waitForEvent("popup", { timeout: 5000 });
+  await downloadLink.click();
+  const releasesPage = await popup;
+  await releasesPage.waitForURL(releases);
+  await first.getByRole("log").waitFor();
+  await releasesPage.close();
   for (const [colorScheme, background] of [
     ["light", "rgb(244, 244, 246)"],
     ["dark", "rgb(16, 16, 18)"],

@@ -97,9 +97,21 @@ function App() {
       <header className="top">
         <div className="brand-mark" aria-hidden="true" />
         <h1>开黑</h1>
-        <span className="network">
-          <i /> 同一局域网
-        </span>
+        <div className="top-actions">
+          <span className="network">
+            <i /> 同一局域网
+          </span>
+          {participant && (
+            <a
+              className="release-link"
+              href="https://github.com/pkulijing/kaihei/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              下载 APK
+            </a>
+          )}
+        </div>
       </header>
       {participant ? (
         <Room
