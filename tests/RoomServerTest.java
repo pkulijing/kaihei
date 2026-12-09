@@ -27,6 +27,18 @@ public final class RoomServerTest {
             require(json(visitor).getString("sender").equals("访客 1"), "automatic visitor name");
             String alice = join(base, "安卓甲");
             String bob = join(base, "桌面乙");
+            JSONObject before = json(send(base, "/api/session", "GET", alice, null, null));
+            status(401, post(base, "/api/session", "{\"name\":\"陌生人\"}", null));
+            status(400, post(base, "/api/session", "{\"name\":\"   \"}", alice));
+            status(400, post(base, "/api/session", "{\"name\":\"" + "x".repeat(33) + "\"}", alice));
+            HttpResponse<byte[]> rename = post(base, "/api/session", "{\"name\":\"  新昵称  \"}", alice);
+            status(200, rename);
+            require(json(rename).getString("senderId").equals(before.getString("senderId")), "stable sender id");
+            require(json(rename).getString("sender").equals("新昵称"), "trimmed nickname");
+            require(json(send(base, "/api/session", "GET", alice, null, null)).getString("sender")
+                    .equals("新昵称"), "nickname survives refresh");
+            require(json(send(base, "/api/session", "GET", bob, null, null)).getString("sender")
+                    .equals("桌面乙"), "another participant is unaffected");
             status(201, post(base, "/api/messages", "{\"text\":\"你好 <script>\"}", alice));
             status(400, post(base, "/api/messages", "{\"text\":\"  \"}", bob));
             byte[] bytes = new byte[] {0, 1, -1, 42};
@@ -39,6 +51,7 @@ public final class RoomServerTest {
             JSONObject message = json(send(base, "/api/messages", "GET", bob, null, null))
                     .getJSONArray("messages").getJSONObject(0);
             require(message.getString("text").equals("你好 <script>"), "text");
+            require(message.getString("sender").equals("新昵称"), "message attributed to new nickname");
             String path = "/api/files/" + file.getString("fileId");
             status(401, send(base, path, "GET", null, null, null));
             HttpResponse<byte[]> download = send(base, path, "GET", alice, null, null);

@@ -92,7 +92,7 @@ function App() {
         <div className="brand-mark" aria-hidden="true">
           <span />
         </div>
-        <h1>局域网房间</h1>
+        <h1>开黑</h1>
         <span className="network">
           <i /> 同一局域网
         </span>
@@ -100,6 +100,11 @@ function App() {
       {participant ? (
         <Room
           participant={participant}
+          onRename={(updated) => {
+            setParticipant((current) =>
+              current?.senderId === updated.senderId ? updated : current,
+            );
+          }}
           onLeave={() => {
             setParticipant(null);
             setError("");
@@ -129,10 +134,12 @@ function App() {
 
 function Room({
   participant,
+  onRename,
   onLeave,
   onExpired,
 }: {
   participant: Participant;
+  onRename: (participant: Participant) => void;
   onLeave: () => void;
   onExpired: () => void;
 }) {
@@ -142,6 +149,7 @@ function Room({
   const draftVersion = useRef(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [nickname, setNickname] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -211,6 +219,22 @@ function Room({
     }
   }
 
+  async function rename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = nickname?.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      onRename(await post<Participant>("/api/session", { name }));
+      setNickname(null);
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function leave() {
     setBusy(true);
     setError("");
@@ -273,10 +297,41 @@ function Room({
           <strong>{participant.sender}</strong>
           <span role="status">{connection}</span>
         </div>
-        <button type="button" className="quiet" onClick={leave} disabled={busy}>
-          离开
-        </button>
+        <div className="room-actions">
+          {nickname === null && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => setNickname(participant.sender)}
+              disabled={busy}
+            >
+              改昵称
+            </button>
+          )}
+          <button type="button" className="quiet" onClick={leave} disabled={busy}>
+            离开
+          </button>
+        </div>
       </header>
+      {nickname !== null && (
+        <form className="nickname-editor" onSubmit={rename}>
+          <label htmlFor="nickname">昵称</label>
+          <input
+            id="nickname"
+            maxLength={32}
+            value={nickname}
+            disabled={busy}
+            onChange={(event) => setNickname(event.target.value)}
+            required
+          />
+          <button type="submit" disabled={busy || !nickname.trim()}>
+            保存
+          </button>
+          <button type="button" className="quiet" onClick={() => setNickname(null)} disabled={busy}>
+            取消
+          </button>
+        </form>
+      )}
       <div className="timeline" ref={timeline} role="log" aria-label="房间消息">
         {messages.length === 0 && <p className="empty">发条消息，或选一个文件。</p>}
         {messages.map((message) => (

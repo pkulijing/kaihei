@@ -118,7 +118,7 @@ public final class MainActivity extends Activity {
         scrolling.addView(home);
         showContent(scrolling);
 
-        add(home, label("局域网房间", 32, TEXT, true), 6);
+        add(home, label("开黑", 32, TEXT, true), 6);
         add(home, label("同一局域网内互发消息、图片和文件。", 15, MUTED, false), 28);
 
         LinearLayout panel = column();

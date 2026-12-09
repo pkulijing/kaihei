@@ -182,6 +182,21 @@ textarea::placeholder {
   font-size: 12px;
   margin-top: 4px;
 }
+.room-actions,
+.nickname-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nickname-editor {
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.nickname-editor input {
+  flex: 1;
+  min-width: 100px;
+}
 .quiet {
   background: #242e20;
   border-color: var(--line);

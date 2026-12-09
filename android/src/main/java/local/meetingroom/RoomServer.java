@@ -93,17 +93,21 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         if (method == Method.POST && path.equals("/api/join")) {
             return join(request);
         }
+        String token = request.getCookies().read(COOKIE);
         Participant sender;
         synchronized (this) {
             if (closed) return error(Response.Status.GONE, "房间已关闭");
-            sender = participants.get(request.getCookies().read(COOKIE));
+            sender = participants.get(token);
         }
         if (sender == null) return error(Response.Status.UNAUTHORIZED, "请先加入房间");
 
-        if (path.equals("/api/session") && method == Method.GET) return json(Response.Status.OK, person(sender));
+        if (path.equals("/api/session")) {
+            if (method == Method.GET) return json(Response.Status.OK, person(sender));
+            if (method == Method.POST) return rename(request, token);
+        }
         if (path.equals("/api/leave") && method == Method.POST) {
             synchronized (this) {
-                participants.remove(request.getCookies().read(COOKIE));
+                participants.remove(token);
             }
             Response response = json(Response.Status.OK, new JSONObject());
             response.addHeader("Set-Cookie", COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict");
@@ -160,6 +164,21 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
             Response response = json(Response.Status.OK, person(participant));
             response.addHeader("Set-Cookie", COOKIE + "=" + token + "; Path=/; HttpOnly; SameSite=Strict");
             return response;
+        }
+    }
+
+    private Response rename(IHTTPSession request, String token) throws IOException, JSONException, RequestError {
+        String name = readJson(request, 1024).optString("name").trim();
+        if (name.isEmpty() || name.length() > 32) {
+            return error(Response.Status.BAD_REQUEST, "昵称需要 1 到 32 个字符");
+        }
+        synchronized (this) {
+            if (closed) return error(Response.Status.GONE, "房间已关闭");
+            Participant current = participants.get(token);
+            if (current == null) return error(Response.Status.UNAUTHORIZED, "请先加入房间");
+            Participant renamed = new Participant(current.id, name);
+            participants.put(token, renamed);
+            return json(Response.Status.OK, person(renamed));
         }
     }
 

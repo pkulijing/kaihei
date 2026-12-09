@@ -8,7 +8,7 @@ const browser = await chromium.launch({
   channel: process.env.CHROME_EXECUTABLE ? undefined : "chrome",
   args: ["--no-proxy-server"],
 });
-const message = "Browser verification";
+const message = `Browser verification ${Date.now()}`;
 const filename = "示例.png";
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X1xkAAAAASUVORK5CYII=",
@@ -23,9 +23,17 @@ try {
     assert.equal(response.status(), 200);
     await page.getByRole("log").waitFor({ timeout: 5000 });
   }
+  await first.getByRole("button", { name: "改昵称" }).click();
+  await first.getByLabel("昵称", { exact: true }).fill("Mac 访客");
+  await first.getByRole("button", { name: "保存" }).click();
+  await first.getByText("Mac 访客", { exact: true }).waitFor();
+  await first.reload();
+  await first.getByText("Mac 访客", { exact: true }).waitFor();
   await first.getByRole("textbox", { name: "消息" }).fill(message);
   await first.getByRole("button", { name: "发送 ↑" }).click();
-  await second.getByText(message, { exact: true }).last().waitFor();
+  const renamedMessage = second.getByRole("article").filter({ hasText: message });
+  await renamedMessage.waitFor();
+  assert.match(await renamedMessage.textContent(), /^Mac 访客/);
 
   await second
     .locator('input[type="file"]')
@@ -98,6 +106,38 @@ try {
   await cancelledUpload;
   await second.getByRole("button", { name: "离开" }).click();
   console.log("Leaving cancels the pending poll and expiration cancels the pending upload");
+
+  const third = await browser.newPage();
+  await third.goto(url, { timeout: 8000 });
+  await third.getByRole("log").waitFor();
+  let receiveRename;
+  const pendingRename = new Promise((resolve) => {
+    receiveRename = resolve;
+  });
+  await third.route(
+    "**/api/session",
+    async (route) => {
+      const response = await route.fetch();
+      receiveRename({ route, response });
+    },
+    { times: 1 },
+  );
+  await third.getByRole("button", { name: "改昵称" }).click();
+  await third.getByLabel("昵称", { exact: true }).fill("过期会话昵称");
+  await third.getByRole("button", { name: "保存" }).click();
+  const oldRename = await pendingRename;
+  assert.equal(oldRename.response.status(), 200);
+  const leaveResponse = await third
+    .context()
+    .request.post(new URL("/api/leave", url).href, { data: {} });
+  assert.equal(leaveResponse.status(), 200);
+  await third.getByRole("button", { name: "重新加入" }).click();
+  await third.getByRole("log").waitFor();
+  await oldRename.route.fulfill({ response: oldRename.response });
+  await third.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  assert.equal(await third.getByText("过期会话昵称", { exact: true }).count(), 0);
 } finally {
   await browser.close();
 }

@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <application android:label="局域网房间" android:theme="@style/AppTheme"
+    <application android:label="开黑" android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true" android:allowBackup="false"
         android:icon="@drawable/room_icon">
         <activity android:name=".MainActivity" android:exported="true"
