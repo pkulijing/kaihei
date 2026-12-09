@@ -17,6 +17,12 @@ interface Message extends Participant {
   image?: boolean;
 }
 
+interface RoomUpdate {
+  messages: Message[];
+  nameRevision: number;
+  senderNames: Record<string, string>;
+}
+
 class ApiError extends Error {
   constructor(
     public status: number,
@@ -142,6 +148,7 @@ function Room({
   onExpired: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [senderNames, setSenderNames] = useState<Record<string, string>>({});
   const [connection, setConnection] = useState("正在连接");
   const [draft, setDraft] = useState("");
   const draftVersion = useRef(0);
@@ -156,16 +163,22 @@ function Room({
 
   useEffect(() => {
     let cursor = 0;
+    let nameRevision = 0;
     let timer: number;
     const controller = new AbortController();
     async function poll() {
       let delay = 1100;
       try {
-        const data = await api<{ messages: Message[] }>(`/api/messages?after=${cursor}`, {
-          signal: controller.signal,
-        });
+        const data = await api<RoomUpdate>(
+          `/api/messages?after=${cursor}&namesAfter=${nameRevision}`,
+          { signal: controller.signal },
+        );
         if (controller.signal.aborted) return;
         setConnection("已连接");
+        if (data.nameRevision !== nameRevision) {
+          nameRevision = data.nameRevision;
+          setSenderNames((previous) => ({ ...previous, ...data.senderNames }));
+        }
         const last = data.messages.at(-1);
         if (last) {
           const list = timeline.current;
@@ -338,7 +351,9 @@ function Room({
             className={message.senderId === participant.senderId ? "mine" : ""}
           >
             <div className="message-meta">
-              {message.senderId === participant.senderId ? "我" : message.sender}
+              {message.senderId === participant.senderId
+                ? "我"
+                : (senderNames[message.senderId] ?? message.sender)}
               <time dateTime={new Date(message.time).toISOString()}>
                 {formatTime.format(message.time)}
               </time>

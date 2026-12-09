@@ -28,6 +28,11 @@ public final class RoomServerTest {
             String alice = join(base, "安卓甲");
             String bob = join(base, "桌面乙");
             JSONObject before = json(send(base, "/api/session", "GET", alice, null, null));
+            String aliceId = before.getString("senderId");
+            status(201, post(base, "/api/messages", "{\"text\":\"改名前的消息\"}", alice));
+            JSONObject firstPoll = json(send(base, "/api/messages", "GET", bob, null, null));
+            require(firstPoll.getJSONArray("messages").getJSONObject(0).getString("sender").equals("安卓甲"),
+                    "original nickname before rename");
             status(401, post(base, "/api/session", "{\"name\":\"陌生人\"}", null));
             status(400, post(base, "/api/session", "{\"name\":\"   \"}", alice));
             status(400, post(base, "/api/session", "{\"name\":\"" + "x".repeat(33) + "\"}", alice));
@@ -39,17 +44,25 @@ public final class RoomServerTest {
                     .equals("新昵称"), "nickname survives refresh");
             require(json(send(base, "/api/session", "GET", bob, null, null)).getString("sender")
                     .equals("桌面乙"), "another participant is unaffected");
+            JSONObject renamePoll = json(send(base, "/api/messages?after=1&namesAfter="
+                    + firstPoll.getLong("nameRevision"), "GET", bob, null, null));
+            require(renamePoll.getJSONArray("messages").length() == 0, "rename requires no new message");
+            require(renamePoll.getJSONObject("senderNames").getString(aliceId).equals("新昵称"),
+                    "rename reaches observers of prior messages");
+            JSONObject unchangedPoll = json(send(base, "/api/messages?after=1&namesAfter="
+                    + renamePoll.getLong("nameRevision"), "GET", bob, null, null));
+            require(unchangedPoll.getJSONObject("senderNames").length() == 0, "names cursor avoids repeated updates");
             status(201, post(base, "/api/messages", "{\"text\":\"你好 <script>\"}", alice));
             status(400, post(base, "/api/messages", "{\"text\":\"  \"}", bob));
             byte[] bytes = new byte[] {0, 1, -1, 42};
             HttpResponse<byte[]> upload = send(base, "/api/files", "POST", bob, bytes, "报告.bin");
             status(201, upload);
             JSONObject file = json(upload);
-            HttpResponse<byte[]> messages = send(base, "/api/messages?after=1", "GET", alice, null, null);
+            HttpResponse<byte[]> messages = send(base, "/api/messages?after=2", "GET", alice, null, null);
             status(200, messages);
             require(json(messages).getJSONArray("messages").length() == 1, "cursor");
             JSONObject message = json(send(base, "/api/messages", "GET", bob, null, null))
-                    .getJSONArray("messages").getJSONObject(0);
+                    .getJSONArray("messages").getJSONObject(1);
             require(message.getString("text").equals("你好 <script>"), "text");
             require(message.getString("sender").equals("新昵称"), "message attributed to new nickname");
             String path = "/api/files/" + file.getString("fileId");
@@ -65,6 +78,10 @@ public final class RoomServerTest {
             JSONObject fake = json(send(base, "/api/files", "POST", bob, bytes, "fake.png"));
             require(!fake.getBoolean("image"), "arbitrary file is not embedded");
             status(404, send(base, "/api/files/missing", "GET", alice, null, null));
+            status(200, post(base, "/api/leave", "{}", alice));
+            JSONObject history = json(send(base, "/api/messages", "GET", bob, null, null));
+            require(history.getJSONObject("senderNames").getString(aliceId).equals("新昵称"),
+                    "renamed attribution survives leaving and another browser loading history");
         } finally {
             server.close();
             require(cache.list().length == 0, "room files removed");

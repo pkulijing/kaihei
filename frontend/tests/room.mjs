@@ -33,10 +33,20 @@ try {
       background,
     );
   }
+  const priorText = `Before nickname change ${Date.now()}`;
+  await first.getByRole("textbox", { name: "消息" }).fill(priorText);
+  await first.getByRole("button", { name: "发送 ↑" }).click();
+  const priorMessage = second.getByRole("article").filter({ hasText: priorText });
+  await priorMessage.waitFor();
+  assert.match(await priorMessage.textContent(), /^访客 /);
+
   await first.getByRole("button", { name: "改昵称" }).click();
   await first.getByLabel("昵称", { exact: true }).fill("Mac 访客");
   await first.getByRole("button", { name: "保存" }).click();
   await first.getByText("Mac 访客", { exact: true }).waitFor();
+  await priorMessage.filter({ hasText: "Mac 访客" }).waitFor();
+  await second.reload();
+  await priorMessage.filter({ hasText: "Mac 访客" }).waitFor();
   await first.reload();
   await first.getByText("Mac 访客", { exact: true }).waitFor();
   await first.getByRole("textbox", { name: "消息" }).fill(message);

@@ -37,9 +37,11 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
     private final File directory;
     private final Assets assets;
     private final Map<String, Participant> participants = new HashMap<>();
+    private final Map<String, Participant> messageSenders = new HashMap<>();
     private final Map<String, Attachment> attachments = new HashMap<>();
     private final List<JSONObject> messages = new ArrayList<>();
     private int guestNumber;
+    private long nameRevision;
     private long storedBytes;
     private int pendingUploads;
     private boolean closed;
@@ -114,7 +116,7 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
             return response;
         }
         if (path.equals("/api/messages")) {
-            if (method == Method.GET) return listMessages(request.getParms().get("after"));
+            if (method == Method.GET) return listMessages(request.getParms());
             if (method == Method.POST) return postText(sender, request);
         }
         if (path.equals("/api/files") && method == Method.POST) return upload(sender, request);
@@ -176,19 +178,31 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
             if (closed) return error(Response.Status.GONE, "房间已关闭");
             Participant current = participants.get(token);
             if (current == null) return error(Response.Status.UNAUTHORIZED, "请先加入房间");
-            Participant renamed = new Participant(current.id, name);
-            participants.put(token, renamed);
-            return json(Response.Status.OK, person(renamed));
+            if (!name.equals(current.name)) {
+                current.name = name;
+                if (messageSenders.containsKey(current.id)) {
+                    current.nameRevision = ++nameRevision;
+                }
+            }
+            return json(Response.Status.OK, person(current));
         }
     }
 
-    private synchronized Response listMessages(String cursor) throws JSONException {
-        int after = cursor == null ? 0 : Integer.parseInt(cursor);
+    private synchronized Response listMessages(Map<String, String> parameters) throws JSONException {
+        int after = Integer.parseInt(parameters.getOrDefault("after", "0"));
+        long namesAfter = Long.parseLong(parameters.getOrDefault("namesAfter", "0"));
         JSONArray result = new JSONArray();
         for (int i = Math.max(after, 0); i < messages.size() && result.length() < 100; i++) {
             result.put(messages.get(i));
         }
-        return json(Response.Status.OK, new JSONObject().put("messages", result));
+        JSONObject names = new JSONObject();
+        if (namesAfter < nameRevision) {
+            for (Participant sender : messageSenders.values()) {
+                if (sender.nameRevision > namesAfter) names.put(sender.id, sender.name);
+            }
+        }
+        return json(Response.Status.OK, new JSONObject().put("messages", result)
+                .put("nameRevision", nameRevision).put("senderNames", names));
     }
 
     private Response postText(Participant sender, IHTTPSession request)
@@ -281,6 +295,7 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
     }
 
     private JSONObject newMessage(Participant sender) throws JSONException {
+        messageSenders.putIfAbsent(sender.id, sender);
         return person(sender).put("id", messages.size() + 1).put("time", System.currentTimeMillis());
     }
 
@@ -358,7 +373,8 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
 
     private static final class Participant {
         final String id;
-        final String name;
+        volatile String name;
+        long nameRevision;
 
         Participant(String id, String name) {
             this.id = id;
