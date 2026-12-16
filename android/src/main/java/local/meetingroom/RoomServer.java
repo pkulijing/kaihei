@@ -27,30 +27,64 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         InputStream open(String path) throws IOException;
     }
 
+    interface Storage {
+        long usableSpace();
+        OutputStream openWrite(File target) throws IOException;
+    }
+
     static final int PORT = 8888;
-    private static final long MAX_FILE = 100L * 1024 * 1024;
-    private static final long MAX_STORAGE = 512L * 1024 * 1024;
     private static final int MAX_MESSAGES = 1000;
     private static final String COOKIE = "room_session";
+    private static final Response.IStatus INSUFFICIENT_STORAGE = new Response.IStatus() {
+        @Override
+        public String getDescription() {
+            return "507 Insufficient Storage";
+        }
+
+        @Override
+        public int getRequestStatus() {
+            return 507;
+        }
+    };
     private final String ip;
     private String hostname;
     private final File directory;
     private final Assets assets;
+    private final Storage storage;
     private final Map<String, Participant> participants = new HashMap<>();
     private final Map<String, Participant> messageSenders = new HashMap<>();
     private final Map<String, Attachment> attachments = new HashMap<>();
     private final List<JSONObject> messages = new ArrayList<>();
     private int guestNumber;
     private long nameRevision;
-    private long storedBytes;
     private int pendingUploads;
+    private long reservedBytes;
     private boolean closed;
 
     RoomServer(String ip, int port, File directory, Assets assets) {
+        this(ip, port, directory, assets, new Storage() {
+            @Override
+            public long usableSpace() {
+                return directory.isDirectory() ? directory.getUsableSpace() : -1L;
+            }
+
+            @Override
+            public OutputStream openWrite(File target) throws IOException {
+                return new FileOutputStream(target);
+            }
+        });
+    }
+
+    RoomServer(String ip, int port, File directory, Assets assets, Storage storage) {
         super(ip, port);
         this.ip = ip;
         this.directory = directory;
         this.assets = assets;
+        this.storage = storage;
+    }
+
+    synchronized long reservedBytes() {
+        return reservedBytes;
     }
 
     synchronized void setHostname(String hostname) {
@@ -221,7 +255,7 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
 
     private Response upload(Participant sender, IHTTPSession request)
             throws IOException, JSONException, RequestError {
-        long size = contentLength(request, MAX_FILE);
+        long size = contentLength(request);
         String name = URLDecoder.decode(request.getHeaders().getOrDefault("x-filename", ""), "UTF-8")
                 .replaceAll("[\\p{Cntrl}/\\\\]", "_").trim();
         if (name.isEmpty() || name.length() > 255 || name.equals(".") || name.equals("..")) {
@@ -229,29 +263,23 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         }
         synchronized (this) {
             requireSpace();
-            if (storedBytes + size > MAX_STORAGE) {
-                return error(Response.Status.PAYLOAD_TOO_LARGE, "房间文件总大小已达 512 MB");
-            }
             if (pendingUploads >= 4) return error(Response.Status.SERVICE_UNAVAILABLE, "上传繁忙，请稍后重试");
-            storedBytes += size;
+            if (size > 0) {
+                long usable = storage.usableSpace();
+                if (usable >= 0 && size > usable - reservedBytes) {
+                    return error(INSUFFICIENT_STORAGE, "房主手机剩余空间不足");
+                }
+                reservedBytes += size;
+            }
             pendingUploads++;
         }
         String id = UUID.randomUUID().toString();
         File target = new File(directory, id);
         boolean published = false;
+        long[] unreserved = new long[] {size};
         try {
             byte[] header = new byte[(int) Math.min(size, 12)];
-            InputStream input = request.getInputStream();
-            try (OutputStream output = new FileOutputStream(target)) {
-                int offset = 0;
-                while (offset < header.length) {
-                    int count = input.read(header, offset, header.length - offset);
-                    if (count < 0) throw new EOFException();
-                    offset += count;
-                }
-                output.write(header);
-                copyBytes(input, output, size - header.length);
-            }
+            writeUpload(request.getInputStream(), target, header, size, unreserved);
             String imageType = imageType(header);
             synchronized (this) {
                 if (closed) throw new RequestError(Response.Status.GONE, "房间已关闭");
@@ -265,12 +293,73 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         } finally {
             synchronized (this) {
                 pendingUploads--;
+                reservedBytes -= unreserved[0];
                 if (!published) {
-                    storedBytes -= size;
                     target.delete();
                 }
             }
         }
+    }
+
+    private void writeUpload(InputStream input, File target, byte[] header, long size, long[] unreserved)
+            throws IOException, RequestError {
+        OutputStream output;
+        try {
+            output = storage.openWrite(target);
+        } catch (IOException e) {
+            throw storageError(e, size);
+        }
+        boolean completed = false;
+        try {
+            int offset = 0;
+            while (offset < header.length) {
+                int count = input.read(header, offset, header.length - offset);
+                if (count < 0) throw new EOFException();
+                offset += count;
+            }
+            try {
+                output.write(header);
+            } catch (IOException e) {
+                throw storageError(e, size);
+            }
+            if (header.length > 0) releaseReserved(unreserved, header.length);
+            long remaining = size - header.length;
+            byte[] buffer = new byte[32 * 1024];
+            while (remaining > 0) {
+                int read = input.read(buffer, 0, (int) Math.min(remaining, buffer.length));
+                if (read < 0) throw new EOFException();
+                try {
+                    output.write(buffer, 0, read);
+                } catch (IOException e) {
+                    throw storageError(e, remaining);
+                }
+                releaseReserved(unreserved, read);
+                remaining -= read;
+            }
+            completed = true;
+        } finally {
+            try {
+                output.close();
+            } catch (IOException e) {
+                if (completed) throw storageError(e, 1);
+            }
+        }
+    }
+
+    private synchronized void releaseReserved(long[] unreserved, long written) {
+        unreserved[0] -= written;
+        reservedBytes -= written;
+    }
+
+    private RequestError storageError(IOException cause, long needed) {
+        long usable = storage.usableSpace();
+        String message = cause.getMessage();
+        boolean full = (usable >= 0 && usable < Math.max(needed, 1))
+                || (message != null && (message.toLowerCase(Locale.ROOT).contains("no space")
+                        || message.contains("ENOSPC")));
+        return full
+                ? new RequestError(INSUFFICIENT_STORAGE, "房主手机剩余空间不足")
+                : new RequestError(Response.Status.INTERNAL_ERROR, "保存文件失败");
     }
 
     private synchronized Response download(String id, boolean inline) throws IOException {
@@ -311,12 +400,16 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         return new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
     }
 
-    private static long contentLength(IHTTPSession request, long limit) throws RequestError {
+    private static long contentLength(IHTTPSession request) throws RequestError {
         String length = request.getHeaders().get("content-length");
-        if (length == null || !length.matches("[0-9]{1,12}") || request.getHeaders().containsKey("transfer-encoding")) {
+        if (length == null || !length.matches("[0-9]{1,18}") || request.getHeaders().containsKey("transfer-encoding")) {
             throw new RequestError(Response.Status.BAD_REQUEST, "请求缺少有效的长度");
         }
-        long size = Long.parseLong(length);
+        return Long.parseLong(length);
+    }
+
+    private static long contentLength(IHTTPSession request, long limit) throws RequestError {
+        long size = contentLength(request);
         if (size > limit) throw new RequestError(Response.Status.PAYLOAD_TOO_LARGE, "内容超过大小上限");
         return size;
     }
@@ -353,7 +446,7 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
         return newFixedLengthResponse(status, "application/json; charset=utf-8", data.toString());
     }
 
-    private static Response error(Response.Status status, String message) {
+    private static Response error(Response.IStatus status, String message) {
         return newFixedLengthResponse(status, "application/json; charset=utf-8",
                 "{\"error\":" + JSONObject.quote(message) + "}");
     }
@@ -395,9 +488,9 @@ final class RoomServer extends NanoHTTPD implements AutoCloseable {
     }
 
     private static final class RequestError extends Exception {
-        final Response.Status status;
+        final Response.IStatus status;
 
-        RequestError(Response.Status status, String message) {
+        RequestError(Response.IStatus status, String message) {
             super(message);
             this.status = status;
         }

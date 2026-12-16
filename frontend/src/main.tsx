@@ -56,7 +56,8 @@ function errorText(error: unknown): string {
 function fileSize(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  if (size < 1024 * 1024 * 1024) return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(size / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
 const initial = new URLSearchParams(location.hash.slice(1));
@@ -277,10 +278,6 @@ function Room({
     setError("");
     const failed: string[] = [];
     for (const file of files) {
-      if (file.size > 100 * 1024 * 1024) {
-        failed.push(`${file.name} 超过 100 MB`);
-        continue;
-      }
       try {
         await new Promise<void>((resolve, reject) => {
           const request = new XMLHttpRequest();
@@ -289,12 +286,22 @@ function Room({
           request.setRequestHeader("X-Filename", encodeURIComponent(file.name));
           request.upload.onprogress = (event) => {
             if (event.lengthComputable && event.total > 0) {
-              setProgress(Math.round((100 * event.loaded) / event.total));
+              setProgress(Math.min(100, Math.round((100 * event.loaded) / event.total)));
             }
           };
           request.onload = () => {
-            if (request.status === 201) resolve();
-            else reject(new ApiError(request.status, "上传失败"));
+            if (request.status === 201) {
+              resolve();
+              return;
+            }
+            let message = "上传失败";
+            try {
+              const data = JSON.parse(request.responseText) as { error?: unknown };
+              if (typeof data.error === "string" && data.error) message = data.error;
+            } catch {
+              // Keep the default fallback message when the error response is not JSON.
+            }
+            reject(new ApiError(request.status, message));
           };
           request.onerror = () => reject(new Error("网络中断"));
           request.onabort = () => reject(new DOMException("上传中止", "AbortError"));
@@ -303,7 +310,11 @@ function Room({
         });
       } catch (failure) {
         if (failure instanceof DOMException && failure.name === "AbortError") return;
-        failed.push(`${file.name} 上传失败`);
+        failed.push(
+          failure instanceof ApiError
+            ? `${file.name}：${failure.message}`
+            : `${file.name} 上传失败`,
+        );
       } finally {
         upload.current = null;
       }

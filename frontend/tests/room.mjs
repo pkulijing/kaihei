@@ -168,6 +168,21 @@ try {
     () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
   );
   assert.equal(await third.getByText("过期会话昵称", { exact: true }).count(), 0);
+
+  await third.route(
+    "**/api/files",
+    (route) => route.fulfill({ status: 507, json: { error: "房主手机剩余空间不足" } }),
+    { times: 1 },
+  );
+  await third.locator('input[type="file"]').setInputFiles({
+    name: "disk-full.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("data"),
+  });
+  await third
+    .getByRole("alert")
+    .filter({ hasText: "disk-full.bin：房主手机剩余空间不足" })
+    .waitFor();
 } finally {
   await browser.close();
 }
