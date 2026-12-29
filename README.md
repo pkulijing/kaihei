@@ -35,3 +35,7 @@ bash scripts/build.sh test
 房主开房后，可在装有 Chrome 的构建机上用 `npm --prefix frontend test -- <房间网址>` 验证直接加入、渲染、收发、下载和请求取消。
 
 `android/` 包含安卓客户端和房主的 HTTP 服务。 `frontend/` 包含桌面浏览器与安卓 WebView 共用的界面。开发流程见 [全局 Constitution](https://github.com/pkulijing/coding-agent-config/blob/master/GLOBAL_AGENTS.md) 和[第一轮计划](docs/0-局域网分享/PLAN.md)。
+
+## 许可证
+
+pkulijing 的原创代码、配置和文档采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE)。第三方内容沿用各自的许可。Android 依赖的 Apache 2.0 许可见 [android/licenses](android/licenses/apache-2.0.txt)。

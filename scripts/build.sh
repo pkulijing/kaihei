@@ -72,6 +72,7 @@ for name in react react-dom scheduler; do
 done
 unzip -p "$nano" LICENSE.txt > "$out/assets/licenses/nanohttpd.txt"
 unzip -p "$slf4j" META-INF/LICENSE.txt > "$out/assets/licenses/slf4j.txt"
+cp LICENSE "$out/assets/licenses/kaihei.txt"
 cp android/licenses/apache-2.0.txt "$out/assets/licenses/apache-2.0-jmdns-zxing.txt"
 
 javac -encoding UTF-8 --release 8 -cp "$platform:$nano:$jmdns:$slf4j:$zxing" \
